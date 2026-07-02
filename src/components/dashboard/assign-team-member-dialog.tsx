@@ -52,7 +52,7 @@ export function AssignTeamMemberDialog({ escalation, isOpen, onClose }: AssignTe
   const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const teamMembers = employees.filter(e => e.role === "Team Member");
+  const teamMembers = employees.filter((e) => e.role === "team_member");
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -61,7 +61,7 @@ export function AssignTeamMemberDialog({ escalation, isOpen, onClose }: AssignTe
   React.useEffect(() => {
     if (escalation) {
       form.reset({
-        teamMemberEmail: escalation.assignedTeamMemberEmail || "",
+        teamMemberEmail: escalation.assignedTeamMemberId || "",
       })
     }
   }, [escalation, form])
@@ -105,7 +105,7 @@ export function AssignTeamMemberDialog({ escalation, isOpen, onClose }: AssignTe
                     </FormControl>
                     <SelectContent>
                       {teamMembers.map((member) => (
-                        <SelectItem key={member.id} value={member.email}>
+                        <SelectItem key={member.id} value={member.id}>
                           {member.name} ({member.email})
                         </SelectItem>
                       ))}

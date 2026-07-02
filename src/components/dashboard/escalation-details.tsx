@@ -46,9 +46,9 @@ export function EscalationDetails({ escalation, isOpen, onClose }: EscalationDet
         <ScrollArea className="h-full">
             <div className="p-6">
                 <SheetHeader>
-                    <SheetTitle>Escalation #{escalation.id}</SheetTitle>
+                    <SheetTitle>{escalation.title}</SheetTitle>
                     <SheetDescription>
-                        Details for the escalation raised by {escalation.studentName}.
+                        Complaint #{escalation.id} raised by {escalation.studentName}.
                     </SheetDescription>
                 </SheetHeader>
 
@@ -72,7 +72,11 @@ export function EscalationDetails({ escalation, isOpen, onClose }: EscalationDet
                             <p className="text-muted-foreground">Department</p>
                             <Badge variant="outline">{escalation.department}</Badge>
                         </div>
-                         <div>
+                        <div>
+                            <p className="text-muted-foreground">Priority</p>
+                            <Badge variant="outline">{escalation.priority}</Badge>
+                        </div>
+                        <div>
                             <p className="text-muted-foreground">Start Date</p>
                             <p className="font-medium">{format(escalation.startDate, "PPP")}</p>
                         </div>
@@ -82,11 +86,15 @@ export function EscalationDetails({ escalation, isOpen, onClose }: EscalationDet
                         </div>
                         <div>
                             <p className="text-muted-foreground">Assigned Supervisor</p>
-                            <p className="font-medium">{escalation.assignedTo}</p>
+                            <p className="font-medium">{escalation.assignedTo || 'N/A'}</p>
                         </div>
                         <div>
                             <p className="text-muted-foreground">Assigned Team Member</p>
                             <p className="font-medium">{escalation.assignedTeamMemberEmail || 'N/A'}</p>
+                        </div>
+                        <div>
+                            <p className="text-muted-foreground">Followers</p>
+                            <p className="font-medium">{escalation.followerCount}</p>
                         </div>
                     </div>
                      <Separator />

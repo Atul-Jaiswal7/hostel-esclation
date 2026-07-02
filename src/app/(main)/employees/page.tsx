@@ -11,14 +11,12 @@ import { Separator } from "@/components/ui/separator";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { Button } from "@/components/ui/button";
-import { RefreshCw } from "lucide-react";
 import type { Employee } from "@/types";
 
 export default function EmployeesPage() {
   const { employees, loading, refreshEmployees } = useEmployeeContext();
   const { toast } = useToast();
-  const { user, isAdmin, adminLoading } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [employeeToDelete, setEmployeeToDelete] = React.useState<Employee | null>(null);
   const [employeeToEdit, setEmployeeToEdit] = React.useState<Employee | null>(null);
 
@@ -39,13 +37,12 @@ export default function EmployeesPage() {
     }
     
     try {
-        const idToken = await user.getIdToken();
         const response = await fetch('/api/employees/manage-status', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${idToken}`,
             },
+            credentials: 'include',
             body: JSON.stringify({ employeeId: employee.id, action: 'disable' }),
         });
 
@@ -98,13 +95,12 @@ export default function EmployeesPage() {
     }
     
     try {
-        const idToken = await user.getIdToken();
         const response = await fetch('/api/employees/manage-status', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${idToken}`,
             },
+            credentials: 'include',
             body: JSON.stringify({ employeeId: employeeToDelete.id, action: 'delete' }),
         });
 

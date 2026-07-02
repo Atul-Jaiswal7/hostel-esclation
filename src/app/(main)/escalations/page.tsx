@@ -11,7 +11,7 @@ import { useEscalationContext } from "@/context/escalation-context"
 import type { Escalation } from "@/types"
 
 export default function EscalationsPage() {
-  const { escalations, loading } = useEscalationContext();
+  const { escalations, loading, followEscalation } = useEscalationContext();
   const [selectedEscalation, setSelectedEscalation] = useState<Escalation | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isUpdateStatusOpen, setIsUpdateStatusOpen] = useState(false);
@@ -30,6 +30,10 @@ export default function EscalationsPage() {
   const handleAssignTeamMember = (escalation: Escalation) => {
     setSelectedEscalation(escalation);
     setIsAssignTeamMemberOpen(true);
+  }
+
+  const handleFollow = async (escalation: Escalation) => {
+    await followEscalation(escalation.id);
   }
 
   const handleCloseDetails = () => {
@@ -54,6 +58,7 @@ export default function EscalationsPage() {
           onViewDetails: handleViewDetails,
           onUpdateStatus: handleUpdateStatus,
           onAssignTeamMember: handleAssignTeamMember,
+          onFollow: handleFollow,
         })}
         data={escalations}
         loading={loading}

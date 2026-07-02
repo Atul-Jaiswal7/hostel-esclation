@@ -25,11 +25,11 @@ export default function SettingsPage() {
     const [isSeeding, setIsSeeding] = React.useState(false);
     const [dialogOpen, setDialogOpen] = React.useState(false);
     const [dialogData, setDialogData] = React.useState<{
-        type: 'departments' | 'statuses' | 'roles' | 'hostels';
+        type: 'departments' | 'statuses' | 'roles';
         value?: string;
     } | null>(null);
 
-    const handleOpenDialog = (type: 'departments' | 'statuses' | 'roles' | 'hostels', value?: string) => {
+    const handleOpenDialog = (type: 'departments' | 'statuses' | 'roles', value?: string) => {
         setDialogData({ type, value });
         setDialogOpen(true);
     };
@@ -39,7 +39,7 @@ export default function SettingsPage() {
         setDialogOpen(false);
     };
 
-    const handleSave = async (type: 'departments' | 'statuses' | 'roles' | 'hostels', newValue: string, oldValue?: string) => {
+    const handleSave = async (type: 'departments' | 'statuses' | 'roles', newValue: string, oldValue?: string) => {
         if (oldValue) {
             await updateSetting(type, oldValue, newValue);
         } else {
@@ -48,7 +48,7 @@ export default function SettingsPage() {
         handleCloseDialog();
     };
 
-    const handleDelete = async (type: 'departments' | 'statuses' | 'roles' | 'hostels', value: string) => {
+    const handleDelete = async (type: 'departments' | 'statuses' | 'roles', value: string) => {
         // Consider adding a confirmation dialog here in a real app
         await deleteSetting(type, value);
     };
@@ -109,7 +109,7 @@ export default function SettingsPage() {
             <div>
                 <h2 className="text-2xl font-bold tracking-tight">System Settings</h2>
                 <p className="text-muted-foreground">
-                    Manage the system-wide select list data for MANIT.
+                    Manage the system-wide select list data for Silvergroup.
                 </p>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -137,14 +137,6 @@ export default function SettingsPage() {
                     onEdit={(item) => handleOpenDialog('roles', item)}
                     onDelete={(item) => handleDelete('roles', item)}
                 />
-                <ListCard
-                    title="Hostels"
-                    description="The list of all hostels managed by Hostel Office employees."
-                    items={settings.hostels || []}
-                    onAdd={() => handleOpenDialog('hostels')}
-                    onEdit={(item) => handleOpenDialog('hostels', item)}
-                    onDelete={(item) => handleDelete('hostels', item)}
-                />
             </div>
             <Separator />
 
@@ -154,7 +146,7 @@ export default function SettingsPage() {
             {/* <div>
                  <h2 className="text-2xl font-bold tracking-tight">Database</h2>
                 <p className="text-muted-foreground">
-                    Use this to populate your Firestore database with initial data.
+                    Use this to populate your PostgreSQL database with initial data.
                 </p>
             </div>
              <Button onClick={handleSeed} disabled={isSeeding}>

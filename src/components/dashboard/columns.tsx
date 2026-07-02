@@ -1,86 +1,68 @@
-
 "use client"
 
 import type { ColumnDef } from "@tanstack/react-table"
-import { MoreHorizontal, Wrench, FileText, CircleDollarSign, Construction, Scale, ArrowUpDown, Circle, CircleDot, CheckCircle2, XCircle } from "lucide-react"
+import { MoreHorizontal } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import type { Escalation, EscalationStatus, Department } from "@/types"
-import { cn } from "@/lib/utils"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import type { Escalation } from "@/types"
 import { format } from "date-fns"
 
-const departmentIcons: Record<string, React.ElementType> = {
-  Maintenance: Construction,
-  Mess: FileText,
-  Water: Wrench,
-  Electricity: Wrench,
-  Security: Wrench,
-  Cleaning: Wrench,
-  Internet: Wrench,
-  Other: Wrench,
+const getPriorityColor = (priority: string) => {
+  switch (priority) {
+    case "CRITICAL": return "bg-red-500 text-white hover:bg-red-600"
+    case "HIGH": return "bg-orange-500 text-white hover:bg-orange-600"
+    case "MEDIUM": return "bg-yellow-500 text-black hover:bg-yellow-600"
+    case "LOW": return "bg-green-500 text-white hover:bg-green-600"
+    default: return "bg-gray-500 text-white hover:bg-gray-600"
+  }
 }
 
-const statusConfig: Record<EscalationStatus, { icon: React.ElementType, color: string }> = {
-    "New": { icon: Circle, color: "bg-primary" },
-    "In Progress": { icon: CircleDot, color: "bg-[hsl(var(--chart-4))]" },
-    "Resolved": { icon: CheckCircle2, color: "bg-[hsl(var(--chart-2))]" },
-    "Closed": { icon: XCircle, color: "bg-muted-foreground" },
+const getSlaStatusColor = (slaStatus: string | null | undefined) => {
+  switch (slaStatus) {
+    case "breached": return "bg-red-100 text-red-800 border-red-300"
+    case "at-risk": return "bg-yellow-100 text-yellow-800 border-yellow-300"
+    case "on-track": return "bg-green-100 text-green-800 border-green-300"
+    default: return "bg-gray-100 text-gray-800 border-gray-300"
+  }
 }
 
-type GetColumnsProps = {
-  onViewDetails: (escalation: Escalation) => void;
-  onUpdateStatus: (escalation: Escalation) => void;
-  onAssignTeamMember: (escalation: Escalation) => void;
-}
-
-export const columns = ({ onViewDetails, onUpdateStatus, onAssignTeamMember }: GetColumnsProps): ColumnDef<Escalation>[] => [
+export const columns = ({
+  onViewDetails,
+  onUpdateStatus,
+  onAssignTeamMember,
+  onFollow,
+}: {
+  onViewDetails: (escalation: Escalation) => void
+  onUpdateStatus: (escalation: Escalation) => void
+  onAssignTeamMember: (escalation: Escalation) => void
+  onFollow: (escalation: Escalation) => void
+}): ColumnDef<Escalation>[] => [
+  { accessorKey: "title", header: "Title" },
+  { accessorKey: "hostelName", header: "Hostel" },
+  { accessorKey: "department", header: "Category" },
   {
-    accessorKey: "id",
-    header: () => <span className="hidden sm:inline">ID</span>,
-     cell: ({ row }) => (
-      <div className="hidden sm:block font-mono">#{row.getValue("id")}</div>
+    accessorKey: "priority",
+    header: "Priority",
+    cell: ({ row }) => (
+      <Badge className={getPriorityColor(row.original.priority)}>
+        {row.original.priority}
+      </Badge>
     ),
+    filterFn: (row, id, value) => {
+      return value.includes(row.getValue(id))
+    },
   },
   {
-    accessorKey: "studentName",
-    header: "Student",
+    accessorKey: "slaStatus",
+    header: "SLA Status",
     cell: ({ row }) => {
-      const name = row.getValue("studentName") as string
-      return <div className="truncate max-w-[160px] sm:max-w-none" title={name}>{name}</div>
-    }
-  },
-  {
-    accessorKey: "hostelName",
-    header: "Hostel",
-    cell: ({ row }) => {
-      const hostel = row.getValue("hostelName") as string
-      return <div className="truncate max-w-[140px] sm:max-w-none" title={hostel}>{hostel}</div>
-    }
-  },
-  {
-    accessorKey: "roomNumber",
-    header: () => <span className="hidden sm:inline">Room</span>,
-    cell: ({ row }) => <div className="hidden sm:block">{row.getValue("roomNumber") as string}</div>,
-  },
-  {
-    accessorKey: "department",
-    header: "Department",
-    cell: ({ row }) => {
-      const department = row.getValue("department") as Department
-      const Icon = departmentIcons[department] || Wrench
+      const slaStatus = row.original.slaStatus
+      if (!slaStatus) return <span className="text-gray-400">-</span>
       return (
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-muted-foreground" />
-          {department}
-        </div>
+        <Badge variant="outline" className={getSlaStatusColor(slaStatus)}>
+          {slaStatus.replace("-", " ")}
+        </Badge>
       )
     },
     filterFn: (row, id, value) => {
@@ -88,98 +70,51 @@ export const columns = ({ onViewDetails, onUpdateStatus, onAssignTeamMember }: G
     },
   },
   {
+    accessorKey: "dueAt",
+    header: "Due Date",
+    cell: ({ row }) => {
+      const dueAt = row.original.dueAt
+      if (!dueAt) return <span className="text-gray-400">-</span>
+      return format(dueAt, "MMM d, HH:mm")
+    },
+  },
+  {
     accessorKey: "status",
     header: "Status",
-    cell: ({ row }) => {
-      const status = row.getValue("status") as EscalationStatus
-      const config = statusConfig[status]
-      return (
-        <Badge variant="outline" className="flex items-center gap-2 w-fit capitalize">
-          <span className={cn("h-2 w-2 rounded-full", config.color)}></span>
-          <span>{status}</span>
-        </Badge>
-      )
-    },
-     filterFn: (row, id, value) => {
-      return value.includes(row.getValue(id))
-    },
+    cell: ({ row }) => <Badge>{row.original.status}</Badge>,
+  },
+  {
+    accessorKey: "followerCount",
+    header: "Followers",
   },
   {
     accessorKey: "startDate",
-    header: ({ column }) => {
-      return (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        >
-          Start Date
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      )
-    },
-    cell: ({ row }) => {
-        const date = row.getValue("startDate") as Date
-        return <div>{format(date, "P")}</div>
-    },
-  },
-  {
-    accessorKey: "endDate",
-    header: "End Date",
-    cell: ({ row }) => {
-      const date = row.getValue("endDate") as Date | null
-      return date ? <div>{format(date, "P")}</div> : <span className="text-muted-foreground">N/A</span>
-    },
-  },
-  {
-    accessorKey: "assignedTo",
-    header: "Assigned Supervisor",
+    header: "Created",
+    cell: ({ row }) => format(row.original.startDate, "P"),
   },
   {
     accessorKey: "assignedTeamMemberEmail",
-    header: "Assigned To",
-    cell: ({ row }) => {
-        const email = row.getValue("assignedTeamMemberEmail") as string | null
-        return email ? (
-          <a
-            href={`mailto:${email}`}
-            className="text-primary hover:underline block max-w-[180px] sm:max-w-none truncate"
-            title={email}
-          >
-            {email}
-          </a>
-        ) : (
-          <span className="text-muted-foreground">N/A</span>
-        )
-    }
+    header: "Assigned Team Member",
+    cell: ({ row }) => row.original.assignedTeamMemberEmail || "Unassigned",
   },
   {
     id: "actions",
     cell: ({ row }) => {
       const escalation = row.original
-
       return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-8 w-8 p-0">
-              <span className="sr-only">Open menu</span>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-            <DropdownMenuItem
-              onClick={() => navigator.clipboard.writeText(escalation.id)}
-            >
-              Copy Escalation ID
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onViewDetails(escalation)}>View Details</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onUpdateStatus(escalation)}>Update Status</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onAssignTeamMember(escalation)}>Assign Team Member</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onViewDetails(escalation)}>
-              View Details
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onUpdateStatus(escalation)}>
-              Update Status
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onAssignTeamMember(escalation)}>Assign to Team Member</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onFollow(escalation)}>Follow Complaint</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )

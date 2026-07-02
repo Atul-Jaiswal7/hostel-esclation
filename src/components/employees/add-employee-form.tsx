@@ -29,8 +29,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useSettingsContext } from "@/context/settings-context"
 import { useAuth } from "@/hooks/useAuth"
 import { useEmployeeContext } from "@/context/employee-context"
-import { sendPasswordResetEmail } from 'firebase/auth'
-import { auth } from '../../firebase/config'
+import type { UserRole } from "@/types"
 
 const formSchema = z.object({
   fullName: z.string().min(2, {
@@ -44,21 +43,21 @@ const formSchema = z.object({
   hostel: z.string().optional(),
   isAdmin: z.boolean().default(false),
 }).refine((data) => {
-  // If Admin is not selected, role is required
-  if (!data.isAdmin && !data.role) {
-    return false;
-  }
-  // If role is Hostel Office, hostel is required instead of department
-  if (data.role === 'Hostel Office') {
+  // If Admin is selected, no other fields are required
+  if (data.isAdmin) return true;
+
+  // Role is always required for non-admins
+  if (!data.role) return false;
+
+  // Hostel Office requires a hostel selection
+  if (data.role === "hostel_office") {
     return !!data.hostel;
   }
-  // For other roles (non-admin, non-Hostel Office), department is required
-  if (!data.isAdmin && data.role && data.role !== 'Hostel Office') {
-    return !!data.department;
-  }
-  return true;
+
+  // Other roles require a department
+  return !!data.department;
 }, {
-  message: "Role and Department/Hostel are required for regular employees",
+  message: "Please select a role and the required field (department or hostel).",
   path: ["role"]
 })
 
@@ -66,7 +65,7 @@ export function AddEmployeeForm() {
   const { settings } = useSettingsContext();
   const { toast } = useToast()
   const { user, isAdmin } = useAuth();
-  const { refreshEmployees } = useEmployeeContext();
+  const { addEmployee } = useEmployeeContext();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitProgress, setSubmitProgress] = React.useState<string>("");
 
@@ -82,16 +81,14 @@ export function AddEmployeeForm() {
     },
   })
 
-  // Watch role to conditionally show/hide fields
   const selectedRole = form.watch("role");
-  const isHostelOffice = selectedRole === 'Hostel Office';
+  const isAdminSelected = form.watch("isAdmin");
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
     setSubmitProgress("Creating employee...");
     
     try {
-        // Check if current user is logged in and is admin
         if (!user) {
             throw new Error("You must be logged in to invite employees");
         }
@@ -99,125 +96,25 @@ export function AddEmployeeForm() {
         if (!isAdmin) {
             throw new Error("Only administrators can invite employees.");
         }
-
-        // Get the user's ID token (force refresh to ensure it's valid and includes latest claims)
-        let idToken: string;
-        try {
-            idToken = await user.getIdToken(true);
-            if (!idToken || typeof idToken !== 'string' || idToken.trim().length === 0) {
-                console.error("Invalid token received:", { 
-                    exists: !!idToken, 
-                    type: typeof idToken, 
-                    length: idToken?.length 
-                });
-                throw new Error("Failed to retrieve authentication token. Please try logging out and back in.");
-            }
-            
-            // Log token info for debugging (first/last chars only)
-            console.log("Token retrieved:", {
-                length: idToken.length,
-                startsWith: idToken.substring(0, 10),
-                userEmail: user.email
-            });
-        } catch (tokenError: any) {
-            console.error("Error getting ID token:", tokenError);
-            console.error("Token error details:", {
-                code: tokenError.code,
-                message: tokenError.message,
-                userEmail: user.email
-            });
-            throw new Error("Authentication error: Unable to get valid token. Please try logging out and back in.");
-        }
-        
-        // Ensure token is properly formatted
-        const formattedToken = idToken.trim();
-        if (!formattedToken) {
-            throw new Error("Token is empty after formatting. Please try logging out and back in.");
-        }
-        
-        // Call the API endpoint to create the employee
-        const response = await fetch('/api/employees/add', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${formattedToken}`,
-            },
-            body: JSON.stringify(values),
+        await addEmployee({
+            name: values.fullName,
+            email: values.email,
+            role: (values.isAdmin ? "admin" : values.role || "student") as UserRole,
+            department: values.isAdmin ? "Management" : values.role === "hostel_office" ? "Hostel Office" : values.department || "General",
+            hostel: values.hostel || undefined,
+            isAdmin: values.isAdmin,
+            isActive: true,
         });
 
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || 'Failed to invite employee');
-        }
-
-                setSubmitProgress("Sending invitation email...");
-        
-        // Send password reset email using Firebase Auth
-        if (auth && result.email) {
-          try {
-            const actionCodeSettings = {
-              url: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3001'}/reset-password`,
-              handleCodeInApp: true,
-            };
-
-            await sendPasswordResetEmail(auth, result.email, actionCodeSettings);
-                
-                toast({
-                    title: "Employee Invited",
-                    description: `${values.fullName} has been invited. A password reset email has been sent to ${result.email}.`,
-                });
-            } catch (emailError: any) {
-                console.error('Error sending password reset email:', emailError);
-                
-                // Still show success but with a warning about the email
-                toast({
-                    title: "Employee Invited",
-                    description: `${values.fullName} has been invited, but there was an issue sending the password reset email. They can use the "Forgot Password" feature on the login page.`,
-                    variant: "default",
-                });
-            }
-        } else {
-            toast({
-                title: "Employee Invited",
-                description: result.message || `${values.fullName} has been invited.`,
-            });
-        }
-        
-        setSubmitProgress("Refreshing employee list...");
         form.reset();
-        
-        // Refresh the employee list to show the new employee
-        await refreshEmployees();
-        
-        // Manually refresh user status to ensure it persists
-        if ((window as any).refreshUserStatus) {
-          (window as any).refreshUserStatus();
-        }
+        toast({ title: "Employee Invited", description: `${values.fullName} has been invited.` });
 
     } catch (error: any) {
         console.error("Error inviting employee:", error);
         
         let errorMessage = "Failed to invite employee";
         if (error.message) {
-            // Handle specific timeout errors
-            if (error.message.includes('timeout') || error.message.includes('DEADLINE_EXCEEDED')) {
-                errorMessage = "Request timed out. Please check your internet connection and try again.";
-            } else if (error.message.includes('auth/email-already-exists')) {
-                errorMessage = "An account with this email already exists.";
-            } else if (error.message.includes('auth/invalid-email')) {
-                errorMessage = "Invalid email address.";
-            } else if (error.message.includes('auth/weak-password')) {
-                errorMessage = "Password is too weak.";
-            } else if (error.message.includes('Token has expired') || error.message.includes('Token verification failed')) {
-                errorMessage = "Your session has expired. Please refresh the page and try again.";
-            } else if (error.message.includes('Project ID') || error.message.includes('configuration error')) {
-                errorMessage = "Server configuration error. Please contact your administrator.";
-            } else if (error.message.includes('Firebase Admin not initialized')) {
-                errorMessage = "Server configuration error. Please contact your administrator.";
-            } else {
-                errorMessage = error.message;
-            }
+            errorMessage = error.message;
         }
 
         toast({
@@ -277,15 +174,7 @@ export function AddEmployeeForm() {
                     render={({ field }) => (
                         <FormItem>
                         <FormLabel>Role</FormLabel>
-                        <Select onValueChange={(value) => {
-                            field.onChange(value);
-                            // Reset department/hostel when role changes
-                            if (value === 'Hostel Office') {
-                                form.setValue('department', '');
-                            } else {
-                                form.setValue('hostel', '');
-                            }
-                        }} defaultValue={field.value} value={field.value} disabled={form.watch("isAdmin")}>
+                        <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value} disabled={form.watch("isAdmin")}>
                             <FormControl>
                                 <SelectTrigger>
                                 <SelectValue placeholder="Select a role" />
@@ -301,52 +190,52 @@ export function AddEmployeeForm() {
                         </FormItem>
                     )}
                 />
-                {isHostelOffice ? (
-                    <FormField
-                        control={form.control}
-                        name="hostel"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>Hostel</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value} disabled={form.watch("isAdmin")}>
-                                <FormControl>
-                                    <SelectTrigger>
-                                    <SelectValue placeholder="Select a hostel" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {settings.hostels.map((hostel) => (
-                                        <SelectItem key={hostel} value={hostel}>{hostel}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                    />
+                {(!isAdminSelected && selectedRole === "hostel_office") ? (
+                  <FormField
+                    control={form.control}
+                    name="hostel"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Hostel</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a hostel" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {settings.hostels?.map((hostel) => (
+                              <SelectItem key={hostel} value={hostel}>{hostel}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                 ) : (
-                    <FormField
-                        control={form.control}
-                        name="department"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>Department</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value} disabled={form.watch("isAdmin") || isHostelOffice}>
-                                <FormControl>
-                                    <SelectTrigger>
-                                    <SelectValue placeholder="Select a department" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {settings.departments.map((dep) => (
-                                        <SelectItem key={dep} value={dep}>{dep}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                    />
+                  <FormField
+                    control={form.control}
+                    name="department"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Department</FormLabel>
+                         <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value} disabled={isAdminSelected}>
+                            <FormControl>
+                                <SelectTrigger>
+                                <SelectValue placeholder="Select a department" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {settings.departments.map((dep) => (
+                                    <SelectItem key={dep} value={dep}>{dep}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                  />
                 )}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

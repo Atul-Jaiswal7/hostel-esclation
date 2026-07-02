@@ -107,7 +107,7 @@ export async function sendNewEscalationNotification(props: NewEscalationNotifica
         
         if (result.success) {
             if (result.skipped) {
-                console.log(`⚠️ Notification skipped for escalation #${escalationId} to ${hodEmail} - SendGrid not configured`);
+                console.log(`⚠️ Notification skipped for escalation #${escalationId} to ${hodEmail} - Email service not configured`);
             } else {
                 console.log(`✅ Notification email sent for escalation #${escalationId} to ${hodEmail}`);
             }
@@ -214,7 +214,7 @@ export async function sendTeamMemberAssignmentNotification(props: TeamMemberAssi
         
         if (result.success) {
             if (result.skipped) {
-                console.log(`⚠️ Notification skipped for escalation #${escalationId} to ${teamMemberEmail} - SendGrid not configured`);
+                console.log(`⚠️ Notification skipped for escalation #${escalationId} to ${teamMemberEmail} - Email service not configured`);
             } else {
                 console.log(`✅ Team member assignment notification sent for escalation #${escalationId} to ${teamMemberEmail}`);
             }
@@ -304,7 +304,7 @@ export async function sendEscalationStatusUpdateNotification(props: EscalationSt
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                to: 'hostel.office@example.com', // This will be replaced with actual Hostel Office emails
+                to: 'cow@example.com', // This will be replaced with actual COW emails
                 subject,
                 body,
                 type: 'escalation-status-update'
@@ -319,18 +319,18 @@ export async function sendEscalationStatusUpdateNotification(props: EscalationSt
         
         if (result.success) {
             if (result.skipped) {
-                console.log(`⚠️ Hostel Office notification skipped for escalation #${escalationId} - SendGrid not configured`);
+                console.log(`⚠️ COW notification skipped for escalation #${escalationId} - Email service not configured`);
             } else {
-                console.log(`✅ Hostel Office notification sent for escalation #${escalationId}`);
+                console.log(`✅ COW notification sent for escalation #${escalationId}`);
             }
         } else {
-            console.error(`❌ Failed to send Hostel Office notification for escalation #${escalationId}`);
+            console.error(`❌ Failed to send COW notification for escalation #${escalationId}`);
         }
         
         return result;
 
     } catch (error) {
-        console.error(`Failed to send Hostel Office notification for escalation #${escalationId}:`, error);
+        console.error(`Failed to send COW notification for escalation #${escalationId}:`, error);
         return { success: false };
     }
 }

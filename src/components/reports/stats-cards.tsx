@@ -31,11 +31,11 @@ function formatDuration(milliseconds: number): string {
 
 export function StatsCards({ escalations, loading }: StatsCardsProps) {
     const total = escalations.length;
-    const inProgress = escalations.filter(e => e.status === "In Progress").length;
-    const resolved = escalations.filter(e => e.status === "Resolved").length;
+    const inProgress = escalations.filter(e => e.status === "IN_PROGRESS").length;
+    const resolved = escalations.filter(e => e.status === "RESOLVED").length;
 
     const resolvedOrClosed = escalations.filter(e => 
-        (e.status === "Resolved" || e.status === "Closed") && e.endDate
+        (e.status === "RESOLVED" || e.status === "CLOSED") && e.endDate
     );
     
     const totalResolutionTime = resolvedOrClosed.reduce((acc, curr) => {

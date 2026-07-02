@@ -42,11 +42,11 @@ const DEPARTMENTS = [
 
 
 const ROLES = [
-  "Admin",
-  "HOD",
-  "Team Member",
-  "Hostel Office",
-  "Test"
+  "student",
+  "team_member",
+  "supervisor",
+  "hostel_office",
+  "admin"
 ];
 
 export function EditEmployeeDialog({ 
@@ -87,13 +87,12 @@ export function EditEmployeeDialog({
     setLoading(true);
 
     try {
-      const idToken = await user.getIdToken();
-      const response = await fetch('/api/employees/update', {
-        method: 'PUT',
+      const response = await fetch("/api/employees/update", {
+        method: "PUT",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
+          "Content-Type": "application/json",
         },
+        credentials: "include",
         body: JSON.stringify({
           employeeId: employee.id,
           updates: {

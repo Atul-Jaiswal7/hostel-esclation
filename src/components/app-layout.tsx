@@ -18,7 +18,8 @@ import {
   Settings,
   LogOut,
   Shield,
-  User
+  User,
+  Loader2
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -35,15 +36,12 @@ import {
   useSidebar,
   SidebarFooter,
 } from "@/components/ui/sidebar"
-import { Button } from "./ui/button"
-import { signOut } from "firebase/auth"
-import { auth } from "../firebase/config"
 import { useAuth } from "@/hooks/useAuth"
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/escalations", label: "Escalations", icon: ClipboardList },
-  { href: "/escalations/new", label: "New Escalation", icon: PlusCircle },
+  { href: "/escalations", label: "Complaints", icon: ClipboardList },
+  { href: "/escalations/new", label: "New Complaint", icon: PlusCircle, roles: ["student", "hostel_office", "admin"] },
   { href: "/employees", label: "Employees", icon: Users, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings, adminOnly: true },
 ]
@@ -51,18 +49,37 @@ const navItems = [
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isAdmin, loading, employeeName } = useAuth();
+  const { user, isAdmin, loading, employeeName, role } = useAuth();
 
   const handleSignOut = async () => {
-    if (auth) {
-      await signOut(auth);
-      router.push('/');
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    router.push("/");
+  }
+
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push("/");
     }
+  }, [loading, user, router]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Loader2 className="w-10 h-10 text-primary animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return null;
   }
 
   // Filter navigation items based on admin status
   const filteredNavItems = navItems.filter(item => {
     if (item.adminOnly && !isAdmin) {
+      return false;
+    }
+    if ("roles" in item && item.roles && role && !item.roles.includes(role)) {
       return false;
     }
     return true;
