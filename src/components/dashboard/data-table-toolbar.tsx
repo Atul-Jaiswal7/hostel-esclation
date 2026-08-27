@@ -36,9 +36,9 @@ export function DataTableToolbar<TData>({
       <div className="flex flex-1 items-center gap-2 flex-wrap">
         <Input
           placeholder="Filter escalations..."
-          value={(table.getColumn("studentName")?.getFilterValue() as string) ?? ""}
+          value={(table.getColumn("title")?.getFilterValue() as string) ?? ""}
           onChange={(event) =>
-            table.getColumn("studentName")?.setFilterValue(event.target.value)
+            table.getColumn("title")?.setFilterValue(event.target.value)
           }
           className="h-10 sm:h-8 w-full sm:w-[200px] lg:w-[250px]"
         />

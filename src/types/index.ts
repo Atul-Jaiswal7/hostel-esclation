@@ -18,6 +18,7 @@ export type ComplaintStatus =
   | "CANNOT_RESOLVE"
   | "ESCALATED"
   | "RESOLVED"
+  | "REOPENED"
   | "CLOSED";
 
 export type EscalationStatus = ComplaintStatus;
@@ -43,6 +44,7 @@ export interface ComplaintHistoryEntry {
     | "ESCALATED"
     | "CANNOT_RESOLVE"
     | "RESOLVED"
+    | "REOPENED"
     | "CLOSED"
     | "COMMENT_ADDED";
   actorUserId: string | null;
@@ -90,7 +92,6 @@ export interface Escalation {
   hodEmail: string | null;
   assignedTeamMemberEmail: string | null;
   assignedTeamMemberId?: string | null;
-  assignedExternalVendor: string | null;
   history: Comment[];
   auditTrail?: ComplaintHistoryEntry[];
   involvedUsers: string[];
@@ -105,8 +106,6 @@ export interface Escalation {
   cannotResolveAt?: Date | null;
   dueAt?: Date | null;
   slaStatus?: SlaStatus | null;
-  scheduledOrder?: number | null;
-  estimatedArrivalAt?: Date | null;
 }
 
 export interface Employee {
@@ -137,14 +136,6 @@ export interface DashboardData {
   complaintTrends: DashboardMetric[];
 }
 
-export interface HostelDistance {
-  id: string;
-  hostelA: string;
-  hostelB: string;
-  distanceKm: number;
-  avgTravelMinutes?: number | null;
-}
-
 export interface SlaSettings {
   LOW: number;
   MEDIUM: number;
@@ -152,13 +143,6 @@ export interface SlaSettings {
   CRITICAL: number;
 }
 
-export interface SchedulingWeights {
-  priority: number;
-  travel: number;
-  urgency: number;
-}
-
 export interface Settings {
   slaHours: SlaSettings;
-  schedulingWeights: SchedulingWeights;
 }

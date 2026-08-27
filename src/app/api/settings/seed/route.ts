@@ -72,8 +72,8 @@ export async function POST(request: NextRequest) {
     await query(
       `INSERT INTO complaints (
         id, title, student_name, student_email, hostel_name, room_number, category, department,
-        description, status, priority, assigned_external_vendor, created_by_email
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, $12)`,
+        description, status, priority, created_by_email
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         randomId("cmp_"),
         escalation.title,

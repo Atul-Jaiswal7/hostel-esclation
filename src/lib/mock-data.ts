@@ -51,7 +51,6 @@ export const MOCK_ESCALATIONS: Omit<
     hodEmail: "supervisor.water@manit.ac.in",
     assignedTeamMemberEmail: "team.water1@manit.ac.in",
     assignedTeamMemberId: null,
-    assignedExternalVendor: null,
     involvedUsers: ["admin@manit.ac.in", "supervisor.water@manit.ac.in"],
     createdBy: "rahul.sharma@manit.ac.in",
     createdByUserId: null,

@@ -96,7 +96,7 @@ export function AddEmployeeForm() {
         if (!isAdmin) {
             throw new Error("Only administrators can invite employees.");
         }
-        await addEmployee({
+        const result = await addEmployee({
             name: values.fullName,
             email: values.email,
             role: (values.isAdmin ? "admin" : values.role || "student") as UserRole,
@@ -107,7 +107,16 @@ export function AddEmployeeForm() {
         });
 
         form.reset();
-        toast({ title: "Employee Invited", description: `${values.fullName} has been invited.` });
+
+        if (result.emailSkipped && result.tempPassword) {
+          toast({
+            title: "Employee Added — Email Not Sent",
+            description: `Invite email could not be delivered in this environment. Share these credentials with ${values.fullName} directly: Email: ${values.email} | Temp Password: ${result.tempPassword}`,
+            duration: 30000,
+          });
+        } else {
+          toast({ title: "Employee Invited", description: `${values.fullName} has been invited.` });
+        }
 
     } catch (error: any) {
         console.error("Error inviting employee:", error);

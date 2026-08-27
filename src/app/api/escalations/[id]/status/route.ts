@@ -1,26 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateEscalationStatus } from "@/lib/backend";
+import { complaintService } from "@/services";
 import { requireRole } from "@/lib/rbac";
+import { updateComplaintStatusSchema } from "@/validators";
 
 export const runtime = "nodejs";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(request, ["team_member", "supervisor", "hostel_office", "admin"]);
   const { id } = await params;
-  const { status, commentText, workNote, cannotResolveReason, suggestedAction } = await request.json();
-  if (!status) {
-    return NextResponse.json({ error: "Status is required" }, { status: 400 });
-  }
 
   try {
-    await updateEscalationStatus(id, {
-      actor: user,
-      status,
-      commentText,
-      workNote,
-      cannotResolveReason,
-      suggestedAction,
-    });
+    const body = await request.json();
+    const validatedData = updateComplaintStatusSchema.parse({ ...body, complaintId: id });
+
+    await complaintService.updateStatus(
+      validatedData.complaintId,
+      validatedData.status,
+      user,
+      validatedData.comment,
+      validatedData.cannotResolveReason,
+      validatedData.suggestedAction
+    );
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(

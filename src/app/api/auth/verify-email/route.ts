@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyEmailOtp } from "@/lib/backend";
+import { ZodError } from "zod";
+import { authService } from "@/services";
+import { verifyEmailSchema } from "@/validators";
+import { getErrorMessage } from "@/lib/api-error";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, otp } = await request.json();
-    if (!email || !otp) {
-      return NextResponse.json({ error: "Email and OTP are required" }, { status: 400 });
-    }
+    const body = await request.json();
+    const validatedData = verifyEmailSchema.parse(body);
 
-    const success = await verifyEmailOtp(email, otp);
+    const success = await authService.verifyEmail(validatedData.email, validatedData.otp);
     if (!success) {
       return NextResponse.json({ error: "Invalid or expired OTP" }, { status: 400 });
     }
@@ -18,8 +19,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to verify email" },
-      { status: 500 }
+      { error: getErrorMessage(error, "Failed to verify email") },
+      { status: error instanceof ZodError ? 400 : 500 }
     );
   }
 }

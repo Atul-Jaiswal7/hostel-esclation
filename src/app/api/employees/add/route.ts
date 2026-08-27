@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addEmployeeRecord, setResetToken } from "@/lib/backend";
-import { sendHtmlEmail } from "@/lib/email";
+import { sendHtmlEmail, getEmployeeInviteEmailHtml } from "@/lib/email";
 import { requireRole } from "@/lib/rbac";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Full name and email are required" }, { status: 400 });
   }
 
-  await addEmployeeRecord({
+  const employee = await addEmployeeRecord({
     fullName,
     email,
     role,
@@ -24,7 +24,17 @@ export async function POST(request: NextRequest) {
 
   const token = await setResetToken(email);
   const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/reset-password?oobCode=${token}`;
-  await sendHtmlEmail(email, "Your MANIT Hostel Escalation account", `<p><a href="${resetUrl}">Set your password here</a></p>`);
+  const emailResult = await sendHtmlEmail(email, "Welcome to MANIT Hostel Escalation", getEmployeeInviteEmailHtml(fullName, role, resetUrl));
 
-  return NextResponse.json({ success: true, email, message: `${fullName} has been invited.` });
+  const emailSkipped = Boolean((emailResult as { skipped?: boolean }).skipped);
+  if (emailSkipped) {
+    console.log(`[DEVELOPMENT] Invite email skipped for ${email}. Temp password: ${employee.tempPassword} | Reset link: ${resetUrl}`);
+  }
+
+  return NextResponse.json({
+    success: true,
+    email,
+    message: `${fullName} has been invited.`,
+    ...(emailSkipped ? { emailSkipped: true, tempPassword: employee.tempPassword, resetUrl } : {}),
+  });
 }

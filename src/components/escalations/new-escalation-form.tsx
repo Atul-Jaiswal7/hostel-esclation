@@ -16,11 +16,15 @@ import { getDepartmentSuggestion } from "@/lib/actions"
 import { useEscalationContext } from "@/context/escalation-context"
 import { useSettingsContext } from "@/context/settings-context"
 
+const HOSTEL_OPTIONS = Array.from({ length: 12 }, (_, i) => `Hostel ${i + 1}`)
+const BLOCK_OPTIONS = ["A", "B", "C", "D"]
+
 const formSchema = z.object({
   title: z.string().min(5, { message: "Title must be at least 5 characters." }),
   studentName: z.string().min(2, { message: "Student name must be at least 2 characters." }),
   studentEmail: z.string().email({ message: "Please enter a valid email address." }),
   hostelName: z.string().min(1, { message: "Hostel is required." }),
+  block: z.string().min(1, { message: "Block is required." }),
   roomNumber: z.string().min(1, { message: "Room number is required." }),
   description: z.string().min(10, { message: "Description must be at least 10 characters." }).max(500),
   department: z.string().min(1, { message: "Department is required." }),
@@ -42,6 +46,7 @@ export function NewEscalationForm() {
       studentName: "",
       studentEmail: "",
       hostelName: "",
+      block: "",
       roomNumber: "",
       description: "",
       department: "",
@@ -69,6 +74,8 @@ export function NewEscalationForm() {
     const result = await addEscalation({
       ...values,
       category: values.department,
+      faultType: values.department,
+      scope: "room",
     })
 
     if (result.duplicate) {
@@ -137,7 +144,7 @@ export function NewEscalationForm() {
             )}
           />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <FormField
             control={form.control}
             name="hostelName"
@@ -151,9 +158,33 @@ export function NewEscalationForm() {
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {settings.hostels.map((hostel) => (
+                    {HOSTEL_OPTIONS.map((hostel) => (
                       <SelectItem key={hostel} value={hostel}>
                         {hostel}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="block"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Block</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a block" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {BLOCK_OPTIONS.map((block) => (
+                      <SelectItem key={block} value={block}>
+                        {block}
                       </SelectItem>
                     ))}
                   </SelectContent>

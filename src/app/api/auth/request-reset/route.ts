@@ -1,26 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { setResetToken } from "@/lib/backend";
-import { sendHtmlEmail } from "@/lib/email";
+import { ZodError } from "zod";
+import { authService } from "@/services";
+import { requestPasswordResetSchema } from "@/validators";
+import { sendHtmlEmail, getPasswordResetEmailHtml } from "@/lib/email";
+import { getErrorMessage } from "@/lib/api-error";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const { email } = await request.json();
-    if (!email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
-    }
+    const body = await request.json();
+    const validatedData = requestPasswordResetSchema.parse(body);
 
-    const token = await setResetToken(email);
+    const token = await authService.requestPasswordReset(validatedData.email);
     const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/reset-password?oobCode=${token}`;
     const result = await sendHtmlEmail(
-      email,
+      validatedData.email,
       "Reset your MANIT Hostel Escalation password",
-      `
-        <p>You requested a password reset.</p>
-        <p><a href="${resetUrl}">Click here to reset your password</a></p>
-        <p>If you did not request this, you can ignore this email.</p>
-      `
+      getPasswordResetEmailHtml(resetUrl)
     );
 
     return NextResponse.json({
@@ -29,8 +26,8 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to send reset email" },
-      { status: 500 }
+      { error: getErrorMessage(error, "Failed to send reset email") },
+      { status: error instanceof ZodError ? 400 : 500 }
     );
   }
 }

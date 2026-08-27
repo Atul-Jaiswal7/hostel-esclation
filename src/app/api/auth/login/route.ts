@@ -1,21 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, createSession, getRoleCookieOptions, getSessionCookieOptions } from "@/lib/backend";
+import { ZodError } from "zod";
+import { authService } from "@/services";
+import { loginSchema } from "@/validators";
+import { getErrorMessage } from "@/lib/api-error";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json();
-    if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
-    }
+    const body = await request.json();
+    const validatedData = loginSchema.parse(body);
 
-    const user = await authenticate(email, password);
+    const user = await authService.login(validatedData.email, validatedData.password);
     if (!user) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    const { token, expiresAt } = await createSession(user.id);
+    const { token, expiresAt } = await authService.createSession(user.id);
     const response = NextResponse.json({
       success: true,
       user: {
@@ -28,16 +29,36 @@ export async function POST(request: NextRequest) {
         isActive: user.isActive,
       },
     });
-    response.cookies.set(getSessionCookieOptions(token, expiresAt));
-    response.cookies.set(getRoleCookieOptions(user.role, expiresAt));
+
+    response.cookies.set({
+      name: "escalation_session",
+      value: token,
+      httpOnly: true,
+      sameSite: "lax" as const,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      expires: expiresAt,
+    });
+
+    response.cookies.set({
+      name: "escalation_role",
+      value: user.role,
+      httpOnly: false,
+      sameSite: "lax" as const,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      expires: expiresAt,
+    });
+
     return response;
   } catch (error) {
     if (error instanceof Error && error.message.toLowerCase().includes("verify your email")) {
       return NextResponse.json({ error: error.message }, { status: 403 });
     }
+    const message = getErrorMessage(error, "Failed to sign in");
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to sign in" },
-      { status: 500 }
+      { error: message },
+      { status: error instanceof ZodError ? 400 : 500 }
     );
   }
 }

@@ -13,9 +13,12 @@ interface EscalationContextType {
     studentName: string
     studentEmail: string
     hostelName: string
+    block: string
     roomNumber: string
     department: string
     category: string
+    faultType: string
+    scope: "room" | "floor" | "block" | "hostel"
     description: string
   }) => Promise<{ success: boolean; duplicate?: boolean; duplicates?: unknown[] }>
   addComment: (escalationId: string, comment: Omit<Comment, "id">) => Promise<void>
@@ -78,9 +81,12 @@ export function EscalationProvider({ children }: { children: React.ReactNode }) 
     studentName: string
     studentEmail: string
     hostelName: string
+    block: string
     roomNumber: string
     department: string
     category: string
+    faultType: string
+    scope: "room" | "floor" | "block" | "hostel"
     description: string
   }) => {
     try {

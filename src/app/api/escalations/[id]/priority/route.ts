@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateComplaintPriority } from "@/lib/backend";
+import { complaintService } from "@/services";
 import { requireRole } from "@/lib/rbac";
+import { updateComplaintPrioritySchema } from "@/validators";
 
 export const runtime = "nodejs";
 
@@ -8,11 +9,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const user = await requireRole(request, ["hostel_office", "admin"]);
     const { id } = await params;
-    const { priority } = await request.json();
-    if (!priority) {
-      return NextResponse.json({ error: "Priority is required" }, { status: 400 });
-    }
-    await updateComplaintPriority(id, priority, user);
+    const body = await request.json();
+    const validatedData = updateComplaintPrioritySchema.parse({ ...body, complaintId: id });
+
+    await complaintService.updatePriority(validatedData.complaintId, validatedData.priority, user);
     return NextResponse.json({ success: true });
   } catch (error) {
     const status = (error as Error & { status?: number }).status || 500;

@@ -78,10 +78,9 @@ export function UpdateStatusDialog({
   }, [escalation, form])
 
   const selectedStatus = form.watch("status")
-  if (!escalation) return null
 
   const handleSuggestPriority = React.useCallback(async () => {
-    if (!escalation.description) return
+    if (!escalation?.description) return
     setIsSuggestingPriority(true)
     setSuggestedPriority(null)
     try {
@@ -99,7 +98,9 @@ export function UpdateStatusDialog({
     } finally {
       setIsSuggestingPriority(false)
     }
-  }, [escalation.description])
+  }, [escalation?.description])
+
+  if (!escalation) return null
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!escalation) return

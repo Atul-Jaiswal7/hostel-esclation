@@ -101,7 +101,6 @@ export async function ensureSchema() {
           dedupe_key TEXT,
           assigned_supervisor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
           assigned_team_member_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-          assigned_external_vendor TEXT,
           created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
           created_by_email TEXT NOT NULL,
           cannot_resolve_reason TEXT,
@@ -112,8 +111,6 @@ export async function ensureSchema() {
           closed_at TIMESTAMPTZ,
           due_at TIMESTAMPTZ,
           sla_status TEXT,
-          scheduled_order INTEGER,
-          estimated_arrival_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
@@ -170,16 +167,6 @@ export async function ensureSchema() {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
-        CREATE TABLE IF NOT EXISTS hostel_distances (
-          id TEXT PRIMARY KEY,
-          hostel_a TEXT NOT NULL,
-          hostel_b TEXT NOT NULL,
-          distance_km NUMERIC NOT NULL,
-          avg_travel_minutes INTEGER,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE(hostel_a, hostel_b)
-        );
       `);
 
       await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`);
@@ -187,11 +174,11 @@ export async function ensureSchema() {
       await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ`);
       await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_hash TEXT`);
       await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ`);
+      await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT 'General'`);
+      await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS hostel TEXT`);
 
       await query(`ALTER TABLE complaints ADD COLUMN IF NOT EXISTS due_at TIMESTAMPTZ`);
       await query(`ALTER TABLE complaints ADD COLUMN IF NOT EXISTS sla_status TEXT`);
-      await query(`ALTER TABLE complaints ADD COLUMN IF NOT EXISTS scheduled_order INTEGER`);
-      await query(`ALTER TABLE complaints ADD COLUMN IF NOT EXISTS estimated_arrival_at TIMESTAMPTZ`);
 
       await query(`ALTER TABLE users ALTER COLUMN role SET DEFAULT 'student'`);
       await query(`UPDATE users SET role = lower(replace(role, ' ', '_')) WHERE role <> lower(replace(role, ' ', '_'))`);
@@ -215,7 +202,6 @@ export async function ensureSchema() {
       await query(`CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at)`);
       await query(`CREATE INDEX IF NOT EXISTS idx_complaints_team_member_due ON complaints(assigned_team_member_id, due_at)`);
       await query(`CREATE INDEX IF NOT EXISTS idx_complaints_priority_status ON complaints(priority, status)`);
-      await query(`CREATE INDEX IF NOT EXISTS idx_hostel_distances_hostels ON hostel_distances(hostel_a, hostel_b)`);
       await query(`
         CREATE UNIQUE INDEX IF NOT EXISTS idx_complaints_dedupe_key_open
         ON complaints(dedupe_key)
@@ -245,4 +231,18 @@ export function sha256(value: string) {
 
 export function generateResetToken() {
   return crypto.randomBytes(32).toString("hex");
+}
+
+export function generateTempPassword() {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const special = "!@#$%";
+  const all = upper + lower + digits + special;
+
+  const pick = (chars: string) => chars[crypto.randomInt(chars.length)];
+  const required = [pick(upper), pick(lower), pick(digits), pick(special)];
+  const rest = Array.from({ length: 6 }, () => pick(all));
+
+  return [...required, ...rest].sort(() => crypto.randomInt(2) - 0.5).join("");
 }

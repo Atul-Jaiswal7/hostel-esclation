@@ -5,10 +5,16 @@ import type { Employee } from "@/types"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/hooks/useAuth"
 
+export interface AddEmployeeResult {
+  emailSkipped?: boolean
+  tempPassword?: string
+  resetUrl?: string
+}
+
 interface EmployeeContextType {
   employees: Employee[]
   loading: boolean
-  addEmployee: (employee: Omit<Employee, "id">) => Promise<void>
+  addEmployee: (employee: Omit<Employee, "id">) => Promise<AddEmployeeResult>
   refreshEmployees: () => Promise<void>
 }
 
@@ -56,30 +62,26 @@ export function EmployeeProvider({ children }: { children: React.ReactNode }) {
     void refreshEmployees()
   }, [authLoading, refreshEmployees])
 
-  const addEmployee = async (employee: Omit<Employee, "id">) => {
-    try {
-      const response = await fetch("/api/employees", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          fullName: employee.name,
-          email: employee.email,
-          role: employee.role,
-          department: employee.department,
-          hostel: employee.hostel,
-          isAdmin: employee.isAdmin,
-        }),
-      })
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.error || "Could not add the employee.")
-      }
-      await refreshEmployees()
-    } catch (error) {
-      console.error("Error adding employee:", error)
-      toast({ title: "Error", description: "Could not add the employee.", variant: "destructive" })
+  const addEmployee = async (employee: Omit<Employee, "id">): Promise<AddEmployeeResult> => {
+    const response = await fetch("/api/employees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        fullName: employee.name,
+        email: employee.email,
+        role: employee.role,
+        department: employee.department,
+        hostel: employee.hostel,
+        isAdmin: employee.isAdmin,
+      }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      throw new Error(data.error || "Could not add the employee.")
     }
+    await refreshEmployees()
+    return { emailSkipped: data.emailSkipped, tempPassword: data.tempPassword, resetUrl: data.resetUrl }
   }
 
   const value = { employees, loading, addEmployee, refreshEmployees }

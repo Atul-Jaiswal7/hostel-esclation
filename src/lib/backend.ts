@@ -4,6 +4,7 @@ import {
   compareSecret,
   ensureSchema,
   generateResetToken,
+  generateTempPassword,
   hashSecret,
   query,
   randomId,
@@ -19,12 +20,18 @@ import type {
   Employee,
   Escalation,
   SlaSettings,
-  SchedulingWeights,
   Settings,
   UserRole,
   SlaStatus,
 } from "@/types";
 import { INITIAL_DEPARTMENTS, INITIAL_ROLES, INITIAL_STATUSES } from "./mock-data";
+import {
+  sendHtmlEmail,
+  getNewComplaintEmailHtml,
+  getTaskAssignmentEmailHtml,
+  getStatusUpdateStudentEmailHtml,
+  getStatusUpdateHostelOfficeEmailHtml,
+} from "./email";
 
 const SESSION_COOKIE = "escalation_session";
 const ROLE_COOKIE = "escalation_role";
@@ -345,17 +352,18 @@ export async function addEmployeeRecord(input: {
   isAdmin?: boolean;
 }) {
   await bootstrapDatabase();
-  const passwordHash = await hashSecret("Temp@12345");
+  const tempPassword = generateTempPassword();
+  const passwordHash = await hashSecret(tempPassword);
   const id = randomId("user_");
   const role = input.isAdmin ? "admin" : normalizeRole(input.role);
 
   await query(
-    `INSERT INTO users (id, email, name, password_hash, role, department, hostel, is_admin, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)`,
+    `INSERT INTO users (id, email, name, password_hash, role, department, hostel, is_admin, is_active, email_verified_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, NOW())`,
     [id, input.email, input.fullName, passwordHash, role, input.isAdmin ? "Management" : input.department || "General", input.hostel || null, Boolean(input.isAdmin)]
   );
 
-  return { id, email: input.email, tempPassword: "Temp@12345" };
+  return { id, email: input.email, tempPassword };
 }
 
 export async function updateEmployeeRecord(
@@ -442,7 +450,6 @@ function mapComplaintRow(row: any, comments: Map<string, Comment[]>, history: Ma
     hodEmail: row.supervisorEmail || null,
     assignedTeamMemberEmail: row.teamMemberEmail || null,
     assignedTeamMemberId: row.assignedTeamMemberId || null,
-    assignedExternalVendor: row.assignedExternalVendor || null,
     history: comments.get(row.id) || [],
     auditTrail: history.get(row.id) || [],
     involvedUsers: row.involvedUsers || [],
@@ -457,8 +464,6 @@ function mapComplaintRow(row: any, comments: Map<string, Comment[]>, history: Ma
     cannotResolveAt: row.cannotResolveAt ? new Date(row.cannotResolveAt) : null,
     dueAt: row.dueAt ? new Date(row.dueAt) : null,
     slaStatus: row.slaStatus || null,
-    scheduledOrder: row.scheduledOrder || null,
-    estimatedArrivalAt: row.estimatedArrivalAt ? new Date(row.estimatedArrivalAt) : null,
   } as Escalation;
 }
 
@@ -520,12 +525,11 @@ export async function listEscalations(user?: SessionUser | null) {
             c.hostel_name AS "hostelName", c.room_number AS "roomNumber", c.category, c.department,
             c.description, c.status, c.priority, c.dedupe_key AS "dedupeKey",
             c.assigned_supervisor_id AS "assignedSupervisorId", c.assigned_team_member_id AS "assignedTeamMemberId",
-            c.assigned_external_vendor AS "assignedExternalVendor", c.created_by_user_id AS "createdByUserId",
+            c.created_by_user_id AS "createdByUserId",
             c.created_by_email AS "createdByEmail", c.cannot_resolve_reason AS "cannotResolveReason",
             c.suggested_action AS "suggestedAction", c.cannot_resolve_at AS "cannotResolveAt",
             c.escalated_at AS "escalatedAt", c.resolved_at AS "resolvedAt", c.closed_at AS "closedAt",
-            c.due_at AS "dueAt", c.sla_status AS "slaStatus", c.scheduled_order AS "scheduledOrder",
-            c.estimated_arrival_at AS "estimatedArrivalAt",
+            c.due_at AS "dueAt", c.sla_status AS "slaStatus",
             c.created_at AS "createdAt", c.updated_at AS "updatedAt",
             su.name AS "supervisorName", su.email AS "supervisorEmail",
             tm.email AS "teamMemberEmail",
@@ -602,15 +606,46 @@ export async function createEscalation(input: CreateEscalationInput) {
   }
 
   const dedupeKey = buildComplaintDedupeKey(input.hostelName, category, input.title);
-  const status = input.status || "OPEN";
+  let status = input.status || "OPEN";
   const priority = input.priority || "MEDIUM";
+
+  // Calculate SLA due date and SLA status
+  const now = new Date();
+  const dueDate = calculateDueDate(priority, now);
+  const slaStatus = calculateSlaStatus(dueDate, now);
+
+  // Auto-assignment lookup
+  let assignedSupervisorId = input.assignedSupervisorId || null;
+  let supervisorUser: any = null;
+
+  if (!assignedSupervisorId) {
+    const supervisorResult = await query<any>(
+      `SELECT id, name, email FROM users WHERE role = 'supervisor' AND department = $1 AND is_active = TRUE LIMIT 1`,
+      [input.department]
+    );
+    if (supervisorResult.rows.length > 0) {
+      supervisorUser = supervisorResult.rows[0];
+      assignedSupervisorId = supervisorUser.id;
+      status = "ASSIGNED";
+    }
+  } else {
+    // Look up manually assigned supervisor info
+    const supervisorResult = await query<any>(
+      `SELECT name, email FROM users WHERE id = $1 LIMIT 1`,
+      [assignedSupervisorId]
+    );
+    if (supervisorResult.rows.length > 0) {
+      supervisorUser = supervisorResult.rows[0];
+    }
+  }
 
   await withTransaction(async (client) => {
     await client.query(
       `INSERT INTO complaints (
         id, title, student_name, student_email, hostel_name, room_number, category, department, description,
-        status, priority, dedupe_key, assigned_supervisor_id, assigned_team_member_id, created_by_user_id, created_by_email
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        status, priority, dedupe_key, assigned_supervisor_id, assigned_team_member_id, created_by_user_id, created_by_email,
+        due_at, sla_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
       [
         id,
         input.title,
@@ -624,10 +659,12 @@ export async function createEscalation(input: CreateEscalationInput) {
         status,
         priority,
         dedupeKey,
-        input.assignedSupervisorId || null,
+        assignedSupervisorId,
         input.assignedTeamMemberId || null,
         input.createdByUserId || null,
         input.createdBy,
+        dueDate,
+        slaStatus,
       ]
     );
 
@@ -639,7 +676,51 @@ export async function createEscalation(input: CreateEscalationInput) {
       notes: input.title,
       newValue: status,
     });
+
+    if (assignedSupervisorId) {
+      await client.query(
+        `INSERT INTO complaint_assignments (
+          id, complaint_id, supervisor_user_id, team_member_user_id, assigned_by_user_id, assignment_type, notes, is_active
+        ) VALUES ($1, $2, $3, NULL, NULL, 'supervisor', 'Auto-assigned by system', TRUE)`,
+        [randomId("asg_"), id, assignedSupervisorId]
+      );
+
+      await insertHistory(client, {
+        complaintId: id,
+        actorUserId: null,
+        actorName: "System",
+        action: "ASSIGNED",
+        newValue: assignedSupervisorId,
+        notes: supervisorUser
+          ? `Automatically assigned to ${supervisorUser.name} (${input.department} Supervisor)`
+          : `Assigned to Supervisor`,
+      });
+    }
   });
+
+  // Dispatches email notification to assigned supervisor asynchronously
+  if (supervisorUser) {
+    try {
+      const emailHtml = getNewComplaintEmailHtml(
+        id,
+        input.title,
+        input.department,
+        input.studentName,
+        input.hostelName,
+        input.roomNumber,
+        input.description,
+        priority,
+        dueDate
+      );
+      await sendHtmlEmail(
+        supervisorUser.email,
+        `New Auto-Assigned Complaint #${id}: ${input.title}`,
+        emailHtml
+      );
+    } catch (err) {
+      console.error("Failed to send auto-assignment email:", err);
+    }
+  }
 
   return id;
 }
@@ -686,8 +767,7 @@ export async function assignComplaint(input: {
   actor: SessionUser;
   supervisorUserId?: string | null;
   teamMemberUserId?: string | null;
-  assignmentType: "supervisor" | "team_member" | "external_vendor";
-  externalVendor?: string | null;
+  assignmentType: "supervisor" | "team_member";
   notes?: string | null;
 }) {
   await withTransaction(async (client) => {
@@ -705,11 +785,10 @@ export async function assignComplaint(input: {
       `UPDATE complaints
        SET assigned_supervisor_id = COALESCE($2, assigned_supervisor_id),
            assigned_team_member_id = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE assigned_team_member_id END,
-           assigned_external_vendor = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE assigned_external_vendor END,
            status = CASE WHEN status = 'OPEN' THEN 'ASSIGNED' ELSE status END,
            updated_at = NOW()
        WHERE id = $1`,
-      [input.complaintId, input.supervisorUserId || null, input.teamMemberUserId || null, input.externalVendor || null]
+      [input.complaintId, input.supervisorUserId || null, input.teamMemberUserId || null]
     );
 
     await client.query(`UPDATE complaint_assignments SET is_active = FALSE WHERE complaint_id = $1`, [input.complaintId]);
@@ -734,7 +813,7 @@ export async function assignComplaint(input: {
       actorName: input.actor.name,
       action: isReassignment ? "REASSIGNED" : "ASSIGNED",
       notes: input.notes || input.assignmentType,
-      newValue: input.teamMemberUserId || input.supervisorUserId || input.externalVendor || null,
+      newValue: input.teamMemberUserId || input.supervisorUserId || null,
     });
   });
 }
@@ -864,25 +943,12 @@ export async function getDashboardData(user: SessionUser) {
   const slaBreaches = complaints.filter((item) => item.slaStatus === "breached").length;
   const slaAtRisk = complaints.filter((item) => item.slaStatus === "at-risk").length;
 
-  // Calculate travel time saved (estimated based on scheduled orders)
-  const scheduledComplaints = complaints.filter((item) => item.scheduledOrder !== null);
-  let travelTimeSaved = 0;
-  if (scheduledComplaints.length > 1) {
-    // Estimate: without optimization, travel would be random between hostels
-    // With optimization, we use the calculated distances
-    // This is a simplified calculation for demonstration
-    const avgDistancePerStop = 2; // Average km between hostels
-    const optimizedReduction = 0.3; // 30% reduction through optimization
-    travelTimeSaved = Math.round(scheduledComplaints.length * avgDistancePerStop * 12 * optimizedReduction); // 12 min per km
-  }
-
   const systemAnalytics = [
     { label: "Total Complaints", value: complaints.length },
     { label: "Open Complaints", value: pending.length },
     { label: "Followers", value: complaints.reduce((sum, item) => sum + item.followerCount, 0) },
     { label: "SLA Breaches", value: slaBreaches },
     { label: "SLA At Risk", value: slaAtRisk },
-    { label: "Travel Time Saved (min)", value: travelTimeSaved },
   ];
 
   const complaintTrends = INITIAL_STATUSES.map((status) => ({
@@ -1012,65 +1078,6 @@ export async function updateSlaSettings(settings: SlaSettings): Promise<void> {
       await client.query(
         `INSERT INTO settings_items (category, value) VALUES ($1, $2)`,
         ['sla_hours', JSON.stringify({ priority, hours })]
-      );
-    }
-  });
-}
-
-export async function getSchedulingWeights(): Promise<SchedulingWeights> {
-  await bootstrapDatabase();
-  const defaultWeights: SchedulingWeights = {
-    priority: 10,
-    travel: 1,
-    urgency: 5,
-  };
-
-  try {
-    const result = await query<{ category: string; value: string }>(
-      `SELECT category, value FROM settings_items WHERE category = 'scheduling_weights'`
-    );
-    
-    if (result.rows.length === 0) {
-      // Initialize default scheduling weights
-      for (const [weight, value] of Object.entries(defaultWeights)) {
-        await query(
-          `INSERT INTO settings_items (category, value) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-          ['scheduling_weights', JSON.stringify({ weight, value })]
-        );
-      }
-      return defaultWeights;
-    }
-
-    // Parse stored weights
-    const weights: SchedulingWeights = { ...defaultWeights };
-    for (const row of result.rows) {
-      try {
-        const parsed = JSON.parse(row.value);
-        if (parsed.weight && parsed.value !== undefined) {
-          weights[parsed.weight as keyof SchedulingWeights] = parsed.value;
-        }
-      } catch (e) {
-        console.error('Failed to parse scheduling weight:', row.value);
-      }
-    }
-    return weights;
-  } catch (error) {
-    console.error('Error fetching scheduling weights:', error);
-    return defaultWeights;
-  }
-}
-
-export async function updateSchedulingWeights(weights: SchedulingWeights): Promise<void> {
-  await bootstrapDatabase();
-  await withTransaction(async (client) => {
-    // Clear existing scheduling weights
-    await client.query(`DELETE FROM settings_items WHERE category = 'scheduling_weights'`);
-    
-    // Insert new weights
-    for (const [weight, value] of Object.entries(weights)) {
-      await client.query(
-        `INSERT INTO settings_items (category, value) VALUES ($1, $2)`,
-        ['scheduling_weights', JSON.stringify({ weight, value })]
       );
     }
   });
